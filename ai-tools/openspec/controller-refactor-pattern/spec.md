@@ -106,7 +106,7 @@ public function search(SearchRequest $request): JsonResponse
     $expectDate = $request->input('expect_date');          // required 欄位
     $keyword = $request->validated('keyword', '');          // 可選欄位，於此處填預設值
 
-    $rows = Search::run(['expectDate' => $expectDate, 'keyword' => $keyword]);
+    $rows = Search::run(['expect_date' => $expectDate, 'keyword' => $keyword]);
     // ...
 }
 ```
@@ -148,11 +148,11 @@ class SearchRequest extends FormRequest
 public function destroy(RetentionExpiryDestroyRequest $request): JsonResponse
 {
     $userId = auth()->id();
-    $expiredIds = Index::run(['expectDate' => 0])->pluck('flowid');
+    $expiredIds = Index::run(['expect_date' => 0])->pluck('flowid');
     $destroyed = $request->flowIds()->intersect($expiredIds)->values();
     $destroyedIds = $destroyed->all();
 
-    Destroy::run(['flowIds' => $destroyedIds, 'userId' => $userId]);
+    Destroy::run(['flow_ids' => $destroyedIds, 'user_id' => $userId]);
     // ...
 }
 ```
@@ -160,7 +160,7 @@ public function destroy(RetentionExpiryDestroyRequest $request): JsonResponse
 #### Scenario: 禁止的寫法
 ```php
 // 禁止：引數位置做取值、轉型與分支
-Destroy::run(['flowIds' => $request->flowIds()->all(), 'userId' => (int) auth()->id()]);
+Destroy::run(['flow_ids' => $request->flowIds()->all(), 'user_id' => (int) auth()->id()]);
 Search::run(['range' => match ($request->input('type')) { 1 => 30, 2 => 60 }]);
 ```
 

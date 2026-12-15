@@ -18,7 +18,11 @@
 
 #### Scenario: 呼叫方式
 - **WHEN** 外部呼叫一個 Service
-- **THEN** 使用 `SomeService::run(['paramName' => $value, ...])` 而非 `new SomeService(...)->handle(...)`
+- **THEN** 使用 `SomeService::run(['param_name' => $value, ...])` 而非 `new SomeService(...)->handle(...)`
+
+#### Scenario: args 的 key 使用 snake_case
+- **WHEN** 呼叫 `SomeService::run([...])` 傳入參數
+- **THEN** args 的 key 使用 snake_case（如 `file_url`、`user_string`），由 `DependencyInjection` 對應到 `handle()` 的 camelCase 參數（`$fileUrl`、`$userString`）；單字參數（如 `hash`）不受影響
 
 #### Scenario: 測試中的呼叫方式
 - **WHEN** 單元測試呼叫 Service
@@ -64,7 +68,7 @@ class MyService extends Service
 
 #### Scenario: 篩選條件以空值表示不篩選
 - **WHEN** 列表類 Service 有多個選填篩選條件
-- **THEN** `handle()` 參數皆為必填，Controller 在請求未帶時傳入空值（`''`、`0`），Service 以 `when()` 判斷空值不套用該條件
+- **THEN** `handle()` 參數皆為必填，Controller 在請求未帶時傳入空值（`''`、`0`），Service 以 `where*IfNeed()` 步驟判斷空值不套用該條件
 
 #### Scenario: handle() 簽名
 ```php
@@ -91,8 +95,11 @@ Service 類別 SHALL 遵循以下命名模式組織方法：
 | 前綴 | 用途 | 範例 |
 |---|---|---|
 | `prepare*()` | `handle()` 前的初始化，設定 class 屬性；可直接讀取已由 BoundHandle 注入的 `$this->*` 屬性，不需額外帶入參數 | `prepareResult()`, `prepareRange()`, `prepareDtoMap()`, `prepareStructureKeys()` |
+| `where*IfNeed()` | `handle()` 的一個查詢步驟：選填條件為空值時 early return，否則對 `$this->*Builder` 加條件；`prepare*Builder()` 建立 Builder，`prepare*()` 執行查詢 | `whereCategoryIfNeed()`, `whereIssueDateBetweenIfNeed()` |
 | `init*()` | 迴圈內初始化 per-item 狀態；有兩種用法，見下方說明 | `initUser()`, `initRow()` |
 | `update*ToResult()` | 計算並寫入結果 | `updateDutyInfoToResult()` |
+| `create*()` | `handle()` 的一個寫入步驟：建立新資料（呼叫其他 Service 或寫入 DB），產物存入非注入的 class 屬性供後續步驟使用 | `createWorkflow()` |
+| `update*()` | `handle()` 的一個寫入步驟：更新既有資料（Model 屬性賦值並儲存） | `updateReply()` |
 | `push*()` | 將單筆資料推入 result | `pushCrossMonthSegments()` |
 | `push*ToResult()` | 將單筆資料推入 result，名稱明示推入對象 | `pushModelLabelToResult()` |
 | `push*IfNeed()` | 有條件地推入 result；搭配 `init*()` 檢查 per-item 狀態是否有效 | `pushResultIfNeed()` |
@@ -138,6 +145,8 @@ if ($this->isScalarType($format, $value)) {
 理由：early return guard 讓「什麼情況回傳 null」一眼可見，`?->` 串在 return 上會把 guard 條件藏進運算式中；過度拆分則使呼叫端要多跳一層才讀得到實際邏輯，而該層並未換來更清楚的語意。
 
 > **例外**：跨層 relation 存取的目的是「回退到預設值」而非「回傳 null」，此時仍使用 `?->` 搭配 `??`，見「資料查詢與關聯載入」。判準是該運算式最終**有沒有** null 流出到呼叫端。
+
+> **例外**：選填篩選條件以 `where*IfNeed()` 步驟套用，每個步驟即使只被呼叫一次也保留，見「選填篩選條件以 where*IfNeed() 套用」Scenario。
 
 #### Scenario: `resolve*()` 單一連貫推導維持單一方法
 
@@ -198,6 +207,89 @@ private function prepareWorkflows(): void
 - **WHEN** 任一命名慣例的私有方法內部被進一步拆成只呼叫一次、名稱僅重述步驟的子方法（如 `initRow()` 內抽出 `initRowDefaults()`）
 - **THEN** 併回原方法；僅當子方法具獨立語意或會被重複使用時才抽出
 
+#### Scenario: 只包裝另一個 Service 呼叫的方法併回呼叫處
+
+```php
+// 禁止：attachWorkflowToReply() 只包一次 AttachWorkflow::run() 且只被呼叫一次
+foreach ($this->result as $index => $reply) {
+    $this->attachWorkflowToReply($reply, $this->pendingReplies[$index]['content']);
+}
+
+private function attachWorkflowToReply(Reply $reply, string $content): void
+{
+    AttachWorkflow::run([
+        'template' => $this->template,
+        'reply' => $reply,
+        'content' => $content,
+    ]);
+}
+
+// 正確：直接在 handle() 的迴圈體內呼叫 Service
+foreach ($this->result as $index => $reply) {
+    $content = $this->pendingReplies[$index]['content'];
+
+    AttachWorkflow::run([
+        'template' => $this->template,
+        'reply' => $reply,
+        'content' => $content,
+    ]);
+}
+```
+
+- **WHEN** 私有方法的內容只是組參數後呼叫另一個 Service 的 `::run()`，且只被呼叫一次
+- **THEN** 併回呼叫處，直接在 `handle()`（或其迴圈體）內呼叫該 Service
+
+#### Scenario: handle() 由語意獨立的寫入步驟組成
+
+```php
+private Workflow $workflow;   // 非注入的內部狀態，承接前一步驟的產物
+
+public function handle(Template $template, Reply $reply, string $content): Reply
+{
+    $this->createWorkflow();
+    $this->updateReply();
+
+    return $this->reply;
+}
+
+private function createWorkflow(): void
+{
+    $workflowTemplate = WorkflowTemplate::query()->find(self::WORKFLOW_TEMPLATE_ID);
+    $flowList = $this->buildFlowList();
+    // ...其餘引數同樣先取成區域變數
+
+    $this->workflow = CreateWorkflow::create(template: $workflowTemplate, flowListId: $flowList, /* ... */);
+}
+
+private function updateReply(): void
+{
+    $this->reply->flowid = $this->workflow->flowid;
+    $this->reply->save();
+}
+```
+
+- **WHEN** `handle()` 含兩個以上對象或效果不同的寫入動作（如建立簽核單、回寫回覆紀錄）
+- **THEN** 每個寫入動作各為一個 `create*()` / `update*()` 步驟方法，`handle()` 只剩依序呼叫與回傳，讀者可一眼看出流程；步驟間傳遞的產物存入非注入的 class 屬性（如 `$workflow`），不以回傳值串接
+- **判準**：步驟的獨立語意來自「寫入對象與效果不同」，即使各只被呼叫一次也成立；與下一個 Scenario 的差異在於，那裡的包裝方法只轉手呼叫另一個 Service，沒有自己的步驟語意
+- 步驟方法內部仍須維持單一連貫流程，不再為每個引數另抽只呼叫一次、名稱僅重述步驟的子方法；有獨立語意者（如 `buildFlowList()`、`resolveWorkflowSubject()`）不在此限
+
+#### Scenario: 呼叫的引數與回傳值先取成區域變數
+
+```php
+// 禁止：把取值與另一個呼叫內嵌在呼叫的引數裡
+$this->result->push(Store::run([
+    'content' => $this->pendingReplies[$index]['content'],
+]));
+
+// 正確：先取變數，再呼叫、再使用結果
+$content = $this->pendingReplies[$index]['content'];
+$reply = Store::run(['content' => $content]);
+$this->result->push($reply);
+```
+
+- **WHEN** 一個呼叫的引數需要先取值，或其回傳值要作為另一個呼叫的引數
+- **THEN** 以區域變數接住取值與回傳值，不內嵌於呼叫的引數內
+
 ---
 
 ### Requirement: 私有常數（private const）
@@ -213,7 +305,11 @@ private const SCALAR_ARRAY_FORMATS = [
 private const OBJECT_ARRAY_FORMATS = ['file', 'image'];
 ```
 
-常數命名使用 `SCREAMING_SNAKE_CASE`，放置於 class 屬性宣告之後、`handle()` 之前。
+常數命名使用 `SCREAMING_SNAKE_CASE`，放置於 class 宣告之下、屬性宣告之前。
+
+專案內已有對應該群組值的 Enum 時（如位元旗標 `NotificationSettingEnum::MAIL` / `SMS` / `MSG`），SHALL 直接使用該 Enum（`NotificationSettingEnum::MAIL->value`），SHALL NOT 在 Service 內重複定義同義的 `private const`。僅單一固定值（如 `WORKFLOW_TEMPLATE_ID`）且無對應 Enum 時，才使用 `private const`。
+
+理由：同一組值在多處各自定義，日後新增或調整時不會同步。
 
 ---
 
@@ -246,6 +342,8 @@ private const OBJECT_ARRAY_FORMATS = ['file', 'image'];
 `handle()` 的迴圈體 SHALL 只含高階方法呼叫，不得有 inline 運算邏輯（字串比較、直接資料操作等）。
 
 * 例外：無條件判斷的簡單賦值（如 `$dateString = $date->format('Y-m-d')`）可保留在迴圈體內。
+* 直接呼叫其他 Service（`Xxx::run([...])`）屬高階方法呼叫，可寫在迴圈體內；呼叫所需的取值以簡單賦值先取成區域變數。
+* 整段迴圈可由單一 `is*()` 判斷包住（如 `if ($this->isFlowRequired()) { foreach ... }`），不需為此另外抽出方法。
 * 允許以下四種結構，依複雜度選擇：
 
 #### Scenario: 單層 foreach，body 只有高階呼叫（參考 DutyVacationCardExport）
@@ -405,6 +503,71 @@ if ($startDt->format('Y-m') === $endDt->format('Y-m')) { ... }
 // 正確：封裝
 if ($this->isSameMonth($startDt, $endDt)) { ... }
 ```
+
+#### Scenario: 選填篩選條件以 `where*IfNeed()` 套用（參考 OF\Template\Search）
+
+```php
+public function handle(...): array
+{
+    $this->prepareVoucherBuilder();
+    $this->whereCategoryIfNeed();
+    $this->whereStatusIfNeed();
+    $this->whereIssueDateBetweenIfNeed();
+    $this->prepareVouchers();
+
+    return $this->renderResult();
+}
+
+private function prepareVoucherBuilder(): void
+{
+    $this->voucherBuilder = Voucher::query()->visibleTo($this->userId)->orderByDesc('issue_date');
+}
+
+private function whereCategoryIfNeed(): void
+{
+    if ($this->category === '') {
+        return;
+    }
+
+    $this->voucherBuilder->where('category', $this->category);
+}
+
+private function whereStatusIfNeed(): void
+{
+    if ($this->status === '') {
+        return;
+    }
+
+    $status = VoucherStatus::from((int) $this->status);
+
+    $this->voucherBuilder->whereClaimStatus($status);
+}
+```
+
+- **WHEN** 列表或搜尋類 Service 有多個選填篩選條件，空值表示不篩選
+- **THEN** `prepareXxxBuilder()` 建立並存入 `Builder` 屬性（含固定的範圍、排序與 eager loading），每個選填條件各為一個 `where*IfNeed()` 步驟，在 `handle()` 依序呼叫；步驟內以 early return 處理空值，再對 `$this->xxxBuilder` 加條件，最後由 `prepareXxx()` 執行查詢（`get()` 或 `paginate()`）
+- 條件有多個欄位（如日期區間的起訖）時，同一個步驟內一起判斷；需轉換的值先取成區域變數再帶入條件
+- SHALL NOT 把選填條件以一串 `when()` 寫在同一個查詢鏈內，也 SHALL NOT 另抽 `has*()` 只為包住一行空值比較；每個條件的判斷與套用同在一個 `where*IfNeed()` 內
+- 這些步驟各自操作不同條件、語意獨立，不適用「只被呼叫一次的子方法」的粒度限制
+
+#### Scenario: 3 個以上條件一律封裝
+- **WHEN** `if` 內有 3 個以上條件，即使只使用一次
+- **THEN** 抽成語意化的 `is*()` / `has*()`，方法名稱說明條件代表什麼，不把條件逐一念出
+
+---
+
+### Requirement: 物件變數命名
+
+接 `new Xxx()` 的變數，省略類別名前綴後不會被讀成其它意思時，SHALL 用短名；會混淆時保留完整類別名。
+
+#### Scenario: 省略前綴
+```php
+$valueRules = new NetaskValueRules();   // 正確
+$rules = new NetaskValueRules();        // 禁止：易被讀成驗證規則陣列
+```
+
+- **WHEN** 同一範圍內有第二種 value rules
+- **THEN** 使用 `$netaskValueRules`
 
 ---
 
@@ -810,5 +973,7 @@ public function up(): void
 - `app/Services/Vacation/Report/Custom/Haushin/SplitVacation.php` — 單層 foreach 含 passthrough guard 直接寫在 body 內、Type A initRecord + isNoProcess() guard + pushDailyPairsToResult() dispatch
 - `app/Services/OF/Transform/FormResult/Converter.php` — Collection callback 寫法：單一運算式用 fn、兩層以上邏輯用 function Closure（renderResult() 分支留在 Closure 內、聚合運算抽為 mergeContainerChildValues()）
 - `app/Services/WF/NonRetention/Index.php` — 以 `with()` eager loading 取關聯資料取代手寫 join、跨層 relation 存取以 `?->` 短路、私有方法維持單一連貫流程並以 `is_null()` early return guard 處理 null
+- `app/Services/OF/Reply/AttachWorkflow.php` — `handle()` 由 `createWorkflow()` / `updateReply()` 兩個寫入步驟組成、產物存入非注入屬性 `$workflow`、引數先取成區域變數、旗標值使用既有 Enum 而非 `private const`
 - `app/Services/FormBuilder/Row/Upgrade.php` — private 方法內的資料轉換全以 collection 鏈表達（`mapWithKeys`、`groupBy`、`unique`），`handle()` 保留 init/push 迴圈
+- `app/Services/OF/Template/Search.php` — `prepareTemplateBuilder()` 建立 Builder 屬性、多個 `where*IfNeed()` 步驟逐一套用選填條件、`prepareTemplates()` 執行查詢、`renderTemplates()` 輸出
 - `app/Services/AI/Provider/Models/Index.php` — `handle()` 外層 foreach 展開、Type A `initTargetProvider()` 後由 `fetchModelNames()` 讀屬性對外部 API 取資料（快取與失敗降級在同一方法內）、`push*ToResult()` 推入 result
