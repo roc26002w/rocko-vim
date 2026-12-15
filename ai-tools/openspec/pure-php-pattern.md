@@ -23,7 +23,7 @@
 | 本檔內容 | 套件是否適用 |
 |---|---|
 | 物件變數命名、多重條件抽方法、呼叫引數內不寫分支、固定值的處理、選填篩選、迴圈內不逐筆查詢、協作流程 | 適用 |
-| `Service` 基底類別 | 套件需要自己的基底時參考（不依賴主專案的 `App\Services\Service`），`new static()` 改為 `app(static::class)` |
+| `Service` 基底類別 | 套件需要自己的基底時參考（不依賴主專案的 `App\Services\Service`），`new static()` 改為 `app(static::class)`；PHPMD 啟用 `StaticAccess` 且沒有基底的套件依〈不使用 `::run()` 的套件〉 |
 | `ThrowsRules` trait | 套件取不到主專案的 `ExceptionThrower` 時使用 |
 | Composer 引入 `illuminate/*`、`Capsule` 啟動 | 不適用，框架已提供 |
 
@@ -122,6 +122,67 @@ abstract class Service
 
 - `handle()` 參數預設必填，例外條件同 app-service-pattern
 - 外部依賴（如 API client、repository）同樣由 args 傳入，不在 Service 內讀全域變數
+
+#### Scenario: 不使用 `::run()` 的套件
+- **WHEN** 套件沒有 `::run()` 基底，且 PHPMD 啟用 `StaticAccess`（`cleancode` 規則集）
+- **THEN** 以建構子注入依賴、`new` 後呼叫 `handle()`，SHALL NOT 為了 `::run()` 新增基底類別或放寬 PHPMD 規則
+
+```php
+final class FindEmployeeTarget
+{
+    public function __construct(private readonly ServerContext $context)
+    {
+    }
+
+    public function handle(array $arguments): array
+    {
+        // prepare*／resolve*／build*／render* 步驟
+    }
+}
+
+$finder = new FindEmployeeTarget($this->context);
+$target = $finder->handle($arguments);
+```
+
+- 依賴走建構子，每次呼叫的資料走 `handle()` 參數；屬性宣告方式見下一個 Scenario
+- 同一物件會重複呼叫時，`handle()` 開頭 SHALL 重置累積用的屬性
+- 一支 Service 一個公開動作、方法命名、`handle()` 只放步驟呼叫等其他規範照舊
+
+#### Scenario: 依賴使用 constructor property promotion
+app-service-pattern 的〈屬性宣告方式〉規定不使用 promotion，是因為屬性由 `BoundHandle` 依 `handle()` 參數注入。不使用 `::run()` 的套件沒有這個注入流程，依賴由建構子傳入，屬本檔的例外。
+
+- **WHEN** 不使用 `::run()` 的 Service 宣告屬性
+- **THEN** 依下表宣告
+
+| 資料 | 宣告方式 |
+|---|---|
+| 依賴（repository、API client、context） | 建構子 promotion，`private readonly` |
+| 每次呼叫的輸入 | `handle()` 參數；多個步驟需要時，在類別頂層宣告 `private` 屬性並於 `handle()` 指派 |
+| 過程中的狀態與結果 | 類別頂層宣告 `private` 屬性，不加 `readonly` |
+
+```php
+final class FindEmployeeTarget
+{
+    private string $keyword;
+    private array $result;
+
+    public function __construct(private readonly EmployeeRepository $repository)
+    {
+    }
+
+    public function handle(string $keyword): array
+    {
+        $this->keyword = $keyword;
+        $this->prepareResult();
+        // 其餘步驟
+
+        return $this->renderResult();
+    }
+}
+```
+
+- 每次呼叫的輸入 SHALL NOT 放進建構子
+- 使用 `::run()` 的 Service 仍依 app-service-pattern，不使用 promotion
 
 ---
 
