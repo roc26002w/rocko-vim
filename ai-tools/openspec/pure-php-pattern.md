@@ -23,7 +23,7 @@
 | 本檔內容 | 套件是否適用 |
 |---|---|
 | 物件變數命名、多重條件抽方法、呼叫引數內不寫分支、固定值的處理、選填篩選、迴圈內不逐筆查詢、協作流程 | 適用 |
-| `Service` 基底類別 | 套件需要自己的基底時參考（不依賴主專案的 `App\Services\Service`），`new static()` 改為 `app(static::class)`；PHPMD 啟用 `StaticAccess` 且沒有基底的套件依〈不使用 `::run()` 的套件〉 |
+| `Service` 基底類別 | 套件需要自己的基底時參考（不依賴主專案的 `App\Services\Service`），`new static()` 改為 `app(static::class)`；PHPMD 的 `StaticAccess` 見〈PHPMD 排除 `StaticAccess`〉 |
 | `ThrowsRules` trait | 套件取不到主專案的 `ExceptionThrower` 時使用 |
 | Composer 引入 `illuminate/*`、`Capsule` 啟動 | 不適用，框架已提供 |
 
@@ -36,6 +36,7 @@
 | `str()` / `Str` | PHP 原生函式 |
 | `Arr` | 相同，`illuminate/collections` 已包含 |
 | Eloquent | 相同，以 Composer 引入 `illuminate/database` |
+| `app()` / 服務容器 | 選用，以 Composer 引入 `illuminate/container`，見〈以容器建立 Service〉 |
 | `FormRequest` | 輸入邊界（front controller、CLI 入口）的驗證 |
 | `ExceptionThrower` | 本檔的 `ThrowsRules` trait |
 
@@ -123,9 +124,24 @@ abstract class Service
 - `handle()` 參數預設必填，例外條件同 app-service-pattern
 - 外部依賴（如 API client、repository）同樣由 args 傳入，不在 Service 內讀全域變數
 
+#### Scenario: PHPMD 排除 `StaticAccess`
+PHPMD 的 `cleancode` 規則集含 `StaticAccess`，會對 `Service::run()` 這類靜態呼叫報錯。專案維持 `::run()` 時，SHALL 在 `phpmd.xml` 排除這一條，其餘規則照舊。
+
+- **WHEN** 專案以 `phpmd.xml` 引入 `rulesets/cleancode.xml`，且 Service 以 `::run()` 呼叫
+- **THEN** 排除 `StaticAccess`，不以 `new`、`@SuppressWarnings` 或逐檔忽略繞過
+
+```xml
+<rule ref="rulesets/cleancode.xml">
+    <exclude name="StaticAccess"/>
+</rule>
+```
+
+- 排除後其他靜態呼叫也不再被檢查，Service 以外的靜態呼叫仍 SHALL 依專案慣例審查
+- 未使用 PHPMD 的專案（如主專案）不需處理
+
 #### Scenario: 不使用 `::run()` 的套件
-- **WHEN** 套件沒有 `::run()` 基底，且 PHPMD 啟用 `StaticAccess`（`cleancode` 規則集）
-- **THEN** 以建構子注入依賴、`new` 後呼叫 `handle()`，SHALL NOT 為了 `::run()` 新增基底類別或放寬 PHPMD 規則
+- **WHEN** 套件沒有 `::run()` 基底，專案選擇不引入
+- **THEN** 以建構子注入依賴、`new` 後呼叫 `handle()`
 
 ```php
 final class FindEmployeeTarget
@@ -147,6 +163,20 @@ $target = $finder->handle($arguments);
 - 依賴走建構子，每次呼叫的資料走 `handle()` 參數；屬性宣告方式見下一個 Scenario
 - 同一物件會重複呼叫時，`handle()` 開頭 SHALL 重置累積用的屬性
 - 一支 Service 一個公開動作、方法命名、`handle()` 只放步驟呼叫等其他規範照舊
+
+#### Scenario: 與 Laravel 的 `::run()` 對照
+Laravel 的 `App\Services\Service::run()` 本身就使用容器：以 `app(static::class)` 建立實例，`handle()` 的參數先取自 `$args`、再取預設值，最後以 `app($型別)` 向容器解析，並以反射指派給同名的 `private` 屬性。
+
+| | `::run()`（Laravel） | `new` / `app(Xxx::class)` + `handle()` |
+|---|---|---|
+| 依賴放哪 | `handle()` 參數；型別提示的類別由容器補上 | 建構子 |
+| 屬性怎麼來 | 反射注入 | 在 `handle()` 自行指派 |
+| 呼叫方式 | 靜態呼叫 | 函式或 `new`，不觸發 PHPMD 的 `StaticAccess` |
+
+- **WHEN** 在 Laravel 應用內決定 Service 的呼叫方式
+- **THEN** 沿用既有 Service 的專案用 `::run()`；不使用 `::run()` 的套件用 `app(Xxx::class)->handle()`，兩者都經過容器
+- 同一專案 SHALL NOT 混用兩種寫法
+- `::run()` 會以 `$args` 中同名的 key 覆蓋屬性，傳入 `$args` 的 key 只能是 `handle()` 的參數
 
 #### Scenario: 依賴使用 constructor property promotion
 app-service-pattern 的〈屬性宣告方式〉規定不使用 promotion，是因為屬性由 `BoundHandle` 依 `handle()` 參數注入。不使用 `::run()` 的套件沒有這個注入流程，依賴由建構子傳入，屬本檔的例外。
@@ -183,6 +213,59 @@ final class FindEmployeeTarget
 
 - 每次呼叫的輸入 SHALL NOT 放進建構子
 - 使用 `::run()` 的 Service 仍依 app-service-pattern，不使用 promotion
+
+#### Scenario: 在 Laravel 應用內以容器建立
+Laravel package 由 `ServiceProvider` 掛載，已有容器可自動解析建構子依賴，SHALL 以 `app(Xxx::class)` 取代手動 `new`。`app()` 是函式，不觸發 PHPMD 的 `StaticAccess`。
+
+- **WHEN** 不使用 `::run()` 的 Service 在 Laravel 應用內被呼叫，且建構子依賴都是可解析的類別
+- **THEN** 以 `app(Xxx::class)->handle(...)` 取得實例並呼叫；沒有容器的環境（如 `src/mcp` 獨立部署的入口）維持 `new Xxx($dependency)`
+
+```php
+// Laravel 應用內：容器依型別自動注入 EmployeeRepository
+$employees = app(FindEmployeeTarget::class)->handle($keyword);
+
+// 沒有容器：手動建立
+$finder = new FindEmployeeTarget($repository);
+$employees = $finder->handle($keyword);
+```
+
+- 建構子依賴 SHALL 以類別或介面型別提示，容器才能解析；字串、設定值等無法自動解析者，在 `ServiceProvider` 綁定，或改由 `handle()` 參數傳入
+- `app()` 預設每次回傳新實例；Service 若在 `ServiceProvider` 以 `singleton()` 綁定，`handle()` 開頭 SHALL 重置累積用的屬性
+- 同一個類別需同時在容器內外使用時，建構子只依賴類別型別，兩種建立方式的結果相同
+- 其他 Laravel 專案已提供 `app()`、`Collection` 等，不需另外引入，見〈Laravel package〉
+
+---
+
+### Requirement: 以容器建立 Service
+
+不使用 `::run()` 的 Service，專案 MAY 以 Composer 引入 `illuminate/container`，由容器依建構子型別提示自動注入，取代手動 `new`。專案依賴很少、`new` 就夠用時不必引入。
+
+```bash
+composer require illuminate/container
+```
+
+入口建立容器一次，並提供 `app()` 函式。Service 內 SHALL NOT 建立容器；呼叫端使用 `app()` 而非 `Container::getInstance()`，後者是靜態呼叫，會觸發 PHPMD 的 `StaticAccess`。
+
+```php
+use Illuminate\Container\Container;
+
+function app(?string $abstract = null): mixed
+{
+    $container = Container::getInstance();
+
+    return $abstract === null ? $container : $container->make($abstract);
+}
+
+Container::setInstance($container = new Container());
+$container->when(FindEmployeeTarget::class)->needs('$baseUrl')->give($config['base_url']);
+
+$employees = app(FindEmployeeTarget::class)->handle($keyword);
+```
+
+- 建構子依賴以類別或介面型別提示；介面綁定與字串、設定值在入口一次綁定（`bind()`、`singleton()`、`when()->needs()->give()`），不在 Service 內讀全域變數
+- `app()` 每次回傳新實例；以 `singleton()` 綁定的 Service，`handle()` 開頭 SHALL 重置累積用的屬性
+- 屬性宣告方式依〈依賴使用 constructor property promotion〉
+- 與使用 `::run()` 的 Service 擇一，同一專案 SHALL NOT 混用
 
 ---
 
