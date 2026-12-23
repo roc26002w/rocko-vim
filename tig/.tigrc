@@ -30,7 +30,7 @@ bind refs <Ctrl-f> >sh -c 'bash ~/.config/git/shell/fsck-view.sh'
 
 bind status S ?git stash --patch
 bind status + !git commit --amend
-bind status R !git rebase --continue
+bind status <Ctrl-r> !git rebase --continue
 bind status <Ctrl-l> >sh -c 'bash ~/.config/git/shell/pint.sh'
 
 bind diff D >git icdiff %(commit)^! -- %(file)
