@@ -335,3 +335,38 @@ map('<leader>co', 'ClaudeChatOptimize', 'Claude: Optimize')
 map('<leader>cd', 'ClaudeChatDocs',     'Claude: Docs')
 map('<leader>ct', 'ClaudeChatTests',    'Claude: Tests')
 map('<leader>cC', 'ClaudeChatCommit',   'Claude: Commit')
+
+vim.api.nvim_create_user_command('ClaudeGenerateCommitMessage', function()
+    local origin_win = vim.api.nvim_get_current_win()
+
+    require('ClaudeChat').ask('/Commit', {
+      prompt = read_copilot_prompt('commit.md'),
+      model = 'auto',
+      resources = {'gitdiff:staged', 'buffer', 'commit_editmsg'},
+      callback = function(response)
+         require('plenary.async').run(function()
+          require('ClaudeChat').close()
+         end)
+
+        local row, col = unpack(vim.api.nvim_win_get_cursor(origin_win))
+        -- 只抓取 gitcommit 代碼區塊
+        local pattern = "```gitcommit(.-)```"
+        local body = response:match(pattern)
+
+        -- 將內容轉換為行
+        local lines = require('plugins.utils').split(body, '\n')
+
+        -- 加入空白行
+        table.insert(lines, 2, '')
+        table.insert(lines, '')
+
+        vim.api.nvim_buf_set_text(
+          vim.api.nvim_win_get_buf(origin_win),
+          row - 1, col, row, col,
+          lines
+        )
+
+        return response
+      end,
+    })
+  end, {})

@@ -227,13 +227,13 @@ nmap <Leader>r :BTags<CR>
 " map <Tab> <C-n>
 
 " Copilot Mapping
-nmap <Leader>gc :CopilotChatCommit<CR>
-imap <Leader>gc <ESC>:CopilotChatCommit<CR>
+nmap <Leader>gc :ClaudeChatCommit<CR>
+imap <Leader>gc <ESC>:ClaudeChatCommit<CR>
 nmap <Leader>cv :CopilotChatReview<CR>
-imap <Leader>cv <ESC>:CopilotChatReview<CR>
-nmap <Leader>ggc :GenerateCommitMessage<CR>
-imap <Leader>ggc <ESC>:GenerateCommitMessage<CR>
-nmap <Leader>3 :CopilotChatToggle<CR>
+imap <Leader>cv <ESC>:ClaudeChatReview<CR>
+nmap <Leader>ggc :ClaudeGenerateCommitMessage<CR>
+imap <Leader>ggc <ESC>:ClaudeGenerateCommitMessage<CR>
+nmap <Leader>3 :ClaudeChat<CR>
 
 " vim-rspec mappings
 autocmd FileType rb map <Leader>rt :call RunCurrentSpecFile()<CR>

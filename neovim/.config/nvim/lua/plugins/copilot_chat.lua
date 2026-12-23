@@ -221,7 +221,7 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
-vim.api.nvim_create_user_command('GenerateCommitMessage', function()
+vim.api.nvim_create_user_command('CopilotGenerateCommitMessage', function()
     local origin_win = vim.api.nvim_get_current_win()
 
     require('CopilotChat').ask('/Commit', {
