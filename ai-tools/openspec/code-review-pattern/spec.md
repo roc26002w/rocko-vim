@@ -2,19 +2,19 @@
 
 ## Purpose
 
-依本目錄的 coding style 審查 Merge Request：一次審完、逐點列出，以草稿留言掛在 MR 上，由審查者自行送出。
+依〈依據規範〉的 coding style 審查 Merge Request：一次審完、逐點列出，以草稿留言掛在 MR 上，由審查者自行送出。
 
 ## 依據規範
 
 | 規範 | 審查重點 |
 |---|---|
-| [app-service-pattern](./app-service-pattern/spec.md) | Service 抽取、方法命名、私有方法粒度、迴圈結構、Collection 寫法、物件變數命名 |
-| [controller-refactor-pattern](./controller-refactor-pattern/spec.md) | Controller 分層、FormRequest、`run()` 引數、預設值、Enum |
-| [pure-php-pattern](./pure-php-pattern.md) | 不依賴框架的專案與套件：適用範圍與替換寫法 |
-| [code-comment-convention](./code-comment-convention/spec.md) | 多餘註解、多行 docblock |
-| [tdd-pattern](./tdd-pattern/spec.md) | 測試對應、命名 |
-| [commit-convention](./commit-convention/spec.md) | 標題、body、模組標籤 |
-| [apidoc-pattern](./apidoc-pattern/spec.md) | API 有異動時 |
+| [app-service-pattern](../app-service-pattern/spec.md) | Service 抽取、方法命名、私有方法粒度、迴圈結構、Collection 寫法、物件變數命名 |
+| [controller-refactor-pattern](../controller-refactor-pattern/spec.md) | Controller 分層、FormRequest、`run()` 引數、預設值、Enum |
+| [pure-php-pattern](../pure-php-pattern/spec.md) | 不依賴框架的專案與套件：適用範圍與替換寫法 |
+| [code-comment-convention](../code-comment-convention/spec.md) | 多餘註解、多行 docblock |
+| [tdd-pattern](../tdd-pattern/spec.md) | 測試對應、命名 |
+| [commit-convention](../commit-convention/spec.md) | 標題、body、模組標籤 |
+| [apidoc-pattern](../apidoc-pattern/spec.md) | API 有異動時 |
 
 留言的建議寫法 SHALL 以上述規範原文為準，不憑印象給建議。先依 pure-php-pattern〈適用範圍〉判斷專案類型。
 

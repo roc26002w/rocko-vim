@@ -8,11 +8,11 @@
 
 | 既有規範 | 在 pure PHP 的用法 |
 |---|---|
-| [code-comment-convention](./code-comment-convention/spec.md) | 直接適用 |
-| [commit-convention](./commit-convention/spec.md) | 直接適用；模組表依專案調整 |
-| [tdd-pattern](./tdd-pattern/spec.md) | 適用 TDD 循環、測試命名、受測主體直接寫在呼叫處；測試類別繼承 `PHPUnit\Framework\TestCase` |
-| [app-service-pattern](./app-service-pattern/spec.md) | 適用方法命名、私有方法粒度、null guard、迴圈結構、init/push、Closure 寫法；框架部分依本檔替換 |
-| [controller-refactor-pattern](./controller-refactor-pattern/spec.md) | 適用分層與取值原則；框架部分依本檔替換 |
+| [code-comment-convention](../code-comment-convention/spec.md) | 直接適用 |
+| [commit-convention](../commit-convention/spec.md) | 直接適用；模組表依專案調整 |
+| [tdd-pattern](../tdd-pattern/spec.md) | 適用 TDD 循環、測試命名、受測主體直接寫在呼叫處；測試類別繼承 `PHPUnit\Framework\TestCase` |
+| [app-service-pattern](../app-service-pattern/spec.md) | 適用方法命名、私有方法粒度、null guard、迴圈結構、init/push、Closure 寫法；框架部分依本檔替換 |
+| [controller-refactor-pattern](../controller-refactor-pattern/spec.md) | 適用分層與取值原則；框架部分依本檔替換 |
 
 本檔與上述規範衝突時，pure PHP 專案以本檔為準。
 
