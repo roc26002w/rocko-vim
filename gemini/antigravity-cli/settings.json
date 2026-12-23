@@ -1,0 +1,20 @@
+{
+  "allowNonWorkspaceAccess": true,
+  "colorScheme": "dark",
+  "model": "Gemini Helium (Medium)",
+  "permissions": {
+    "allow": [
+      "command(pyenv)",
+      "command(time pyenv)"
+    ]
+  },
+  "statusLine": {
+    "type": "",
+    "command": "",
+    "enabled": true
+  },
+  "title": {
+    "type": "command",
+    "command": "/bin/sh -c 'ORCA_HOOK_AGENT_PID=\"${PPID:-}\"; export ORCA_HOOK_AGENT_PID; [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] || exit 0; if [ -f '\\''/Users/rocko/.orca/agent-hooks/antigravity-tui-state.sh'\\'' ] && [ -r '\\''/Users/rocko/.orca/agent-hooks/antigravity-tui-state.sh'\\'' ] && [ -x '\\''/Users/rocko/.orca/agent-hooks/antigravity-tui-state.sh'\\'' ]; then /bin/sh '\\''/Users/rocko/.orca/agent-hooks/antigravity-tui-state.sh'\\''; else { exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }; fi'"
+  }
+}
