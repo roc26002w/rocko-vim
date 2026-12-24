@@ -1,4 +1,3 @@
-[submodule "superpowers"]
-	path = superpowers
+[submodule "ai-tools/agents/skills/superpowers"]
+	path = ai-tools/agents/skills/superpowers
 	url = git@github.com:obra/superpowers.git
-	ignore = all
